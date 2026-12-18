@@ -1,0 +1,11 @@
+# Python
+venv/
+__pycache__/
+*.joblib
+*.pkl
+*.csv
+
+# Next.js / Node
+node_modules/
+.next/
+.env.local
