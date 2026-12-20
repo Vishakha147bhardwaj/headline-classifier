@@ -4,8 +4,14 @@ __pycache__/
 *.joblib
 *.pkl
 *.csv
+*.safetensors
 
 # Next.js / Node
 node_modules/
 .next/
 .env.local
+results/
+# Hugging Face / Fine-tuning
+results/
+*.safetensors
+*.bin
