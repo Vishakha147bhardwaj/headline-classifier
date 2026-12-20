@@ -44,7 +44,7 @@ type ArtKind = "city" | "crowd" | "portrait" | "podium" | "globe" | "chart";
 /* ────────────────────────────────────────────────────────────
    Config
    ──────────────────────────────────────────────────────────── */
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://127.0.0.1:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 /** Change this if your FastAPI route is named differently. */
 const PREDICT_PATH = "/predict";
 const MAX_LEN = 280;
@@ -325,7 +325,7 @@ const fadeUp: Variants = {
 /** Sends one headline to the classifier. Falls back to a labelled sample if allowed. */
 async function classify(text: string): Promise<{ data: PredictionResult; sample: boolean } | null> {
   try {
-    const res = await fetch(`${API_BASE}${PREDICT_PATH}`, {
+    const res = await fetch(`${API_URL}${PREDICT_PATH}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),
@@ -462,7 +462,7 @@ export default function Home() {
       const item = { id: historyId.current, at: new Date(), result: data, sample };
       setHistory((h) => [item, ...h.filter((x) => x.result.headline !== data.headline)].slice(0, 8));
     } else {
-      setError(`Couldn't reach the classifier at ${API_BASE}${PREDICT_PATH}.`);
+      setError(`Couldn't reach the classifier at ${API_URL}${PREDICT_PATH}.`);
     }
     setLoading(false);
   };
@@ -503,7 +503,7 @@ export default function Home() {
             <div className="flex items-center gap-2">
               <span className="hidden items-center gap-2 rounded-full border border-[var(--line)] px-3 py-1.5 font-mono text-[11px] text-[var(--muted)] sm:inline-flex">
                 <StatusDot state={loading ? "busy" : isSample ? "warn" : "ok"} />
-                {API_BASE.replace(/^https?:\/\//, "")}
+                {API_URL.replace(/^https?:\/\//, "")}
               </span>
               <button
                 onClick={toggleTheme}
@@ -610,7 +610,7 @@ export default function Home() {
                   <span>
                     {error ?? (
                       <>
-                        Can&apos;t reach <code className="font-mono text-xs">{API_BASE + PREDICT_PATH}</code>, so results are samples from simple
+                        Can&apos;t reach <code className="font-mono text-xs">{API_URL + PREDICT_PATH}</code>, so results are samples from simple
                         pattern rules, not your model.
                       </>
                     )}
@@ -788,7 +788,7 @@ export default function Home() {
           </section>
 
           <footer className="flex flex-wrap items-center justify-between gap-2 pt-4 font-mono text-[11px] text-[var(--muted)]">
-            <span>POST {PREDICT_PATH} · {API_BASE.replace(/^https?:\/\//, "")}</span>
+            <span>POST {PREDICT_PATH} · {API_URL.replace(/^https?:\/\//, "")}</span>
             <span>Images are generated illustrations</span>
           </footer>
         </main>
