@@ -1,5 +1,8 @@
 fastapi
 uvicorn
-scikit-learn
-pandas
-joblib
+transformers
+torch
+pydantic
+gradio
+transformers
+torch

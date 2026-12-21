@@ -15,7 +15,7 @@ app.add_middleware(
 # Load fine-tuned DistilBERT model
 classifier = pipeline(
     "text-classification",
-    model="model/bert_headline_model",
+    model="vishakhabhardwaj/headline-bert-classifier",
     top_k=None
 )
 

@@ -1,17 +1,31 @@
 # Python
 venv/
 __pycache__/
+*.py[cod]
+*$py.class
+.Python
+*.egg-info/
+
+# Datasets & Local Models (too large for GitHub)
+*.csv
 *.joblib
 *.pkl
-*.csv
 *.safetensors
+*.bin
+results/
+backend/data/
+backend/model/
 
 # Next.js / Node
 node_modules/
 .next/
-.env.local
-results/
-# Hugging Face / Fine-tuning
-results/
-*.safetensors
-*.bin
+out/
+build/
+.env
+.env*.local
+npm-debug.log*
+.vercel
+
+# macOS / IDE
+.DS_Store
+.vscode/
