@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { AnimatePresence, MotionConfig, animate, motion, type Variants } from "framer-motion";
+import type { Client } from "@gradio/client";
 import {
   AlertTriangle,
   ArrowRight,
@@ -44,13 +45,14 @@ type ArtKind = "city" | "crowd" | "portrait" | "podium" | "globe" | "chart";
 /* ────────────────────────────────────────────────────────────
    Config
    ──────────────────────────────────────────────────────────── */
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
-/** Change this if your FastAPI route is named differently. */
-const PREDICT_PATH = "/predict";
+/** Hugging Face Space that serves the classifier (Gradio). */
+const HF_SPACE = process.env.NEXT_PUBLIC_HF_SPACE ?? "vishakhabhardwaj/headline-classifier-api";
+/** Gradio endpoint name inside the Space. */
+const PREDICT_ENDPOINT = "/predict";
 const MAX_LEN = 280;
-/** When the backend is unreachable, show a clearly labelled sample result instead of nothing.
- *  Set to false once the backend is always up. */
-const USE_DEMO_FALLBACK = true;
+/** When the Space can't be reached, show a clearly labelled sample result from simple
+ *  pattern rules instead of an error. Handy for offline UI work; keep it off in production. */
+const USE_DEMO_FALLBACK = false;
 
 /** Where new stories come from. Leave null to use the built-in sample pool below.
  *  Set it to a URL that returns JSON like [{ "headline": "...", "section": "..." }]
@@ -322,20 +324,65 @@ const fadeUp: Variants = {
   show: (i: number = 0) => ({ opacity: 1, y: 0, transition: { delay: 0.06 * i, duration: 0.6, ease: EASE } }),
 };
 
-/** Sends one headline to the classifier. Falls back to a labelled sample if allowed. */
+/* ────────────────────────────────────────────────────────────
+   Classifier (Hugging Face Space via @gradio/client)
+   ──────────────────────────────────────────────────────────── */
+let clientPromise: Promise<Client> | null = null;
+
+/** Connects once and reuses the client. Loaded on demand so it stays out of the server bundle. */
+function getClient(): Promise<Client> {
+  if (!clientPromise) {
+    clientPromise = import("@gradio/client")
+      .then(({ Client }) => Client.connect(HF_SPACE))
+      .catch((err) => {
+        clientPromise = null; // let the next call retry
+        throw err;
+      });
+  }
+  return clientPromise;
+}
+
+/** Turns whatever the Space returns into a PredictionResult.
+ *  Handles a dict with { prediction, confidence_scores }, a JSON string of that,
+ *  or a gr.Label value { label, confidences: [{ label, confidence }] }. */
+function toPrediction(raw: unknown, text: string): PredictionResult {
+  let value = raw;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return { headline: text, prediction: value as string, confidence_scores: {} };
+    }
+  }
+  const obj = (value ?? {}) as Record<string, unknown>;
+
+  if (typeof obj.prediction === "string") {
+    return {
+      headline: typeof obj.headline === "string" && obj.headline ? obj.headline : text,
+      prediction: obj.prediction,
+      confidence_scores: (obj.confidence_scores as Record<string, number>) ?? {},
+    };
+  }
+  if (typeof obj.label === "string") {
+    const list = Array.isArray(obj.confidences) ? (obj.confidences as { label: string; confidence: number }[]) : [];
+    return {
+      headline: text,
+      prediction: obj.label,
+      confidence_scores: Object.fromEntries(list.map((c) => [c.label, c.confidence])),
+    };
+  }
+  throw new Error("Unexpected response shape from the Space");
+}
+
+/** Sends one headline to the classifier. Falls back to a labelled sample only if allowed. */
 async function classify(text: string): Promise<{ data: PredictionResult; sample: boolean } | null> {
   try {
-    const res = await fetch(`${API_URL}${PREDICT_PATH}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data: PredictionResult = await res.json();
-    if (!data.headline) data.headline = text;
-    return { data, sample: false };
+    const client = await getClient();
+    const result = await client.predict(PREDICT_ENDPOINT, { text });
+    const first = Array.isArray(result.data) ? result.data[0] : result.data;
+    return { data: toPrediction(first, text), sample: false };
   } catch (err) {
-    console.error("Error connecting to backend:", err);
+    console.error("Error calling the Hugging Face Space:", err);
     if (!USE_DEMO_FALLBACK) return null;
     await new Promise((r) => setTimeout(r, 700));
     return { data: samplePrediction(text), sample: true };
@@ -462,7 +509,7 @@ export default function Home() {
       const item = { id: historyId.current, at: new Date(), result: data, sample };
       setHistory((h) => [item, ...h.filter((x) => x.result.headline !== data.headline)].slice(0, 8));
     } else {
-      setError(`Couldn't reach the classifier at ${API_URL}${PREDICT_PATH}.`);
+      setError(`Couldn't get a prediction from the Hugging Face Space ${HF_SPACE}. It may be waking up; try again in a moment.`);
     }
     setLoading(false);
   };
@@ -503,7 +550,7 @@ export default function Home() {
             <div className="flex items-center gap-2">
               <span className="hidden items-center gap-2 rounded-full border border-[var(--line)] px-3 py-1.5 font-mono text-[11px] text-[var(--muted)] sm:inline-flex">
                 <StatusDot state={loading ? "busy" : isSample ? "warn" : "ok"} />
-                {API_URL.replace(/^https?:\/\//, "")}
+                {HF_SPACE}
               </span>
               <button
                 onClick={toggleTheme}
@@ -610,7 +657,7 @@ export default function Home() {
                   <span>
                     {error ?? (
                       <>
-                        Can&apos;t reach <code className="font-mono text-xs">{API_URL + PREDICT_PATH}</code>, so results are samples from simple
+                        Can&apos;t reach the Space <code className="font-mono text-xs">{HF_SPACE}</code>, so results are samples from simple
                         pattern rules, not your model.
                       </>
                     )}
@@ -788,7 +835,7 @@ export default function Home() {
           </section>
 
           <footer className="flex flex-wrap items-center justify-between gap-2 pt-4 font-mono text-[11px] text-[var(--muted)]">
-            <span>POST {PREDICT_PATH} · {API_URL.replace(/^https?:\/\//, "")}</span>
+            <span>{PREDICT_ENDPOINT} · huggingface.co/spaces/{HF_SPACE}</span>
             <span>Images are generated illustrations</span>
           </footer>
         </main>
